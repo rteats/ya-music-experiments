@@ -1,1 +1,1 @@
-yandex-music==3.2.2
+yandex-music==3.2.3
