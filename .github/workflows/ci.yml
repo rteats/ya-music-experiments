@@ -19,3 +19,9 @@ jobs:
       - run: python -m compileall -q tools tests
       - run: python -m unittest discover -s tests -v
       - run: python tools/music_probe.py --help
+
+      - if: runner.os == 'Linux'
+        run: |
+          sh -n tools/station_probe.sh
+          sh tools/station_probe.sh | tee station-report.txt
+          grep -q '^probe_complete=yes$' station-report.txt

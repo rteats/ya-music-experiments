@@ -13,3 +13,6 @@ music-report.json
 __pycache__/
 *.pyc
 .venv/
+
+station-report*.txt
+music-report*.json
