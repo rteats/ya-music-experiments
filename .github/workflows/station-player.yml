@@ -33,6 +33,7 @@ jobs:
           file station-player-test/station-player-*
           cp .deps/minimp3/LICENSE station-player-test/minimp3-LICENSE.txt
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=2' -af 'volume=0.4' -ac 2 -c:a libmp3lame -b:a 128k station-player-test/test-tone.mp3
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'sine=frequency=330:sample_rate=44100:duration=20' -af 'volume=0.25,tremolo=f=0.8:d=0.9,afade=t=in:st=0:d=0.5,afade=t=out:st=19:d=1' -ac 2 -c:a libmp3lame -b:a 96k station-player-test/voice-tone.mp3
       - name: Verify native decoding on both ARM ABIs
         run: |
           qemu-arm station-player-test/station-player-armhf --decode station-player-test/test-tone.mp3 > armhf.pcm
@@ -47,6 +48,8 @@ jobs:
               assert 100 < max(map(abs, samples)) < 5000
               print(name, 'decoded 2 seconds of non-silent PCM')
           PY
+          qemu-aarch64 station-player-test/station-player-aarch64 --decode station-player-test/voice-tone.mp3 > voice.pcm
+          test "$(wc -c < voice.pcm)" -eq 3528000
       - uses: actions/upload-artifact@v4
         with:
           name: station-player-test

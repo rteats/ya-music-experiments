@@ -19,3 +19,5 @@ music-report*.json
 
 station-player-report*.txt
 station-player-test/
+
+station-voice-report*.txt
