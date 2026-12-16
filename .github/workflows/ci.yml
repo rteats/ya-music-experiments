@@ -25,3 +25,11 @@ jobs:
           sh -n tools/station_probe.sh
           sh tools/station_probe.sh | tee station-report.txt
           grep -q '^probe_complete=yes$' station-report.txt
+
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'run-station-probe.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }

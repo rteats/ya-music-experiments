@@ -10,7 +10,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\run-station-probe.ps1 -Sta
 ```
 
 The default SSH port is 2222 and user is root. Override with `-Port` or
-`-User` if needed. The script runs on the speaker over standard input; it does
+`-User` if needed. If `%USERPROFILE%\\AliceLab\\alice_ed25519` exists, the launcher uses it automatically. For a different key, pass `-IdentityFile` with the local path. Never send or upload the private key.
+
+The script runs on the speaker over standard input; it does
 not install software, write device files, change audio settings, read account
 data, or send network requests from the device. It records architecture,
 kernel, user-space bitness (if getconf is installed), memory, free space,
