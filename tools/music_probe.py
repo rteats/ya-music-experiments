@@ -52,19 +52,50 @@ def playlists_metadata(client):
     return {"status": "ok" if count else "empty", "returned_playlists": count}
 
 
+def permission_indicators(tracks):
+    """Count only declared metadata flags; never infer or override entitlement."""
+    sample = list(tracks)
+    result = {"sample_size": len(sample)}
+    for field in ("available", "available_for_premium_users", "available_full_without_permission"):
+        values = [getattr(track, field, None) for track in sample]
+        result[field] = {
+            "true": sum(value is True for value in values),
+            "false": sum(value is False for value in values),
+            "unknown": sum(value is not True and value is not False for value in values),
+        }
+    duration = [getattr(track, "preview_duration_ms", None) for track in sample]
+    result["preview_duration_positive"] = sum(
+        type(value) is int and value > 0 for value in duration)
+    result["preview_duration_unknown"] = sum(
+        type(value) is not int for value in duration)
+    return result
+
+
 def search_metadata(client, query):
     result = require(client.search(query, type_="track"))
     tracks = getattr(result, "tracks", None)
     if tracks is None:
-        return {"status": "empty", "returned_tracks": 0}
-    count = len(tracks.results or [])
-    return {"status": "ok" if count else "empty", "returned_tracks": count}
+        return {"status": "empty", "returned_tracks": 0,
+                "permission_indicators": permission_indicators([])}
+    sample = tracks.results or []
+    count = len(sample)
+    return {"status": "ok" if count else "empty", "returned_tracks": count,
+            "permission_indicators": permission_indicators(sample)}
 
 
 def favorites_metadata(client):
     result = require(client.users_likes_tracks())
-    count = len(require(result.tracks))
-    return {"status": "ok" if count else "empty", "returned_tracks": count}
+    tracks = require(result.tracks)
+    count = len(tracks)
+    # Fetch metadata only for a bounded sample. Never export track IDs.
+    def sample_permissions():
+        ids = [getattr(track, "track_id", None) for track in tracks[:20]]
+        ids = [track_id for track_id in ids if track_id is not None]
+        full = require(client.tracks(ids)) if ids else []
+        return {"requested_tracks": len(ids),
+                "permission_indicators": permission_indicators(full)}
+    return {"status": "ok" if count else "empty", "returned_tracks": count,
+            "sample": check("favorite_sample_metadata", sample_permissions)}
 
 
 def wave_metadata(client):
@@ -73,10 +104,11 @@ def wave_metadata(client):
     created = bool(session.radio_session_id)
     sequence = session.sequence or []
     count = len(sequence)
-    tracks = sum(getattr(item, "track", None) is not None for item in sequence)
+    tracks = [item.track for item in sequence if getattr(item, "track", None) is not None]
     return {"status": "ok" if created and tracks else "empty",
             "session_created": created, "returned_items": count,
-            "returned_tracks": tracks}
+            "returned_tracks": len(tracks),
+            "permission_indicators": permission_indicators(tracks)}
 
 
 def run(client, query, wave=False):
@@ -130,7 +162,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("music-report.json"))
     args = parser.parse_args()
     report = {
-        "schema_version": 4,
+        "schema_version": 5,
         "http_timeout_seconds": 30,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "python": platform.python_version(),

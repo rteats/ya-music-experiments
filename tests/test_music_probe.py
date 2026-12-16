@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
-from tools.music_probe import authenticate, check, run
+from tools.music_probe import authenticate, check, permission_indicators, run
 
 
 class FakeClient:
@@ -19,7 +19,11 @@ class FakeClient:
         return SimpleNamespace(tracks=SimpleNamespace(results=[1, 2]))
 
     def users_likes_tracks(self):
-        return SimpleNamespace(tracks=[1])
+        return SimpleNamespace(tracks=[SimpleNamespace(track_id="private-id")])
+
+    def tracks(self, track_ids):
+        return [SimpleNamespace(available=True, available_full_without_permission=False,
+                                available_for_premium_users=True, preview_duration_ms=30000)]
 
     def rotor_session_new(self, seeds, **kwargs):
         return SimpleNamespace(radio_session_id="secret-session", sequence=[SimpleNamespace(track=1), SimpleNamespace(track=2), SimpleNamespace(track=None)])
@@ -86,12 +90,30 @@ class MusicProbeTests(unittest.TestCase):
         self.assertNotIn("private-login", str(results))
         self.assertNotIn("private-playlist", str(results))
 
+    def test_permission_flags_are_tristate(self):
+        tracks = [SimpleNamespace(available=True, available_full_without_permission=False,
+                                  preview_duration_ms=30000),
+                  SimpleNamespace(available=False, available_full_without_permission=True),
+                  SimpleNamespace()]
+        result = permission_indicators(tracks)
+        self.assertEqual(result["available"], {"true": 1, "false": 1, "unknown": 1})
+        self.assertEqual(result["available_full_without_permission"], {"true": 1, "false": 1, "unknown": 1})
+        self.assertEqual(result["preview_duration_positive"], 1)
+        self.assertEqual(result["preview_duration_unknown"], 2)
+
+    def test_favorite_sample_no_id_leak(self):
+        favorites = run(FakeClient(), "sample")[2]
+        self.assertEqual(favorites["sample"]["requested_tracks"], 1)
+        self.assertEqual(favorites["sample"]["permission_indicators"]["available_full_without_permission"]["false"], 1)
+        self.assertNotIn("private-id", str(favorites))
+
     def test_dependency_contract(self):
         from yandex_music import Client
         inspect.signature(Client.account_status).bind(None)
         inspect.signature(Client.users_playlists_list).bind(None)
         inspect.signature(Client.search).bind(None, "test", type_="track")
         inspect.signature(Client.users_likes_tracks).bind(None)
+        inspect.signature(Client.tracks).bind(None, ["test"])
         inspect.signature(Client.rotor_session_new).bind(
             None, ["user:onyourwave"], include_tracks_in_response=True)
         inspect.signature(Client.device_auth).bind(

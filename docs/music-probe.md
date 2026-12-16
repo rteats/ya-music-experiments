@@ -39,3 +39,16 @@ References:
 - https://ym.marshal.dev/token/
 - https://ym.marshal.dev/radio/
 - https://ym.marshal.dev/yandex_music._client.likes/
+
+## Schema 5: availability signals
+
+Search and My Wave results include aggregate counts of boolean availability
+fields, and the favorites operation fetches full metadata for at most 20
+favorite tracks. The report distinguishes true, false and absent/unknown
+values of available, available_for_premium_users and
+available_full_without_permission. It counts positive preview durations,
+but does not fetch preview or full audio. These are service-provided
+metadata signals, not authorization proofs. No IDs, track titles,
+URLs or media bytes are exported. No access-control restrictions are bypassed.
+
+Reference: https://ym.marshal.dev/yandex_music.track.track/
