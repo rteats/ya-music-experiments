@@ -41,3 +41,7 @@ python -m unittest discover -s tests -v
 ## Current research checkpoint
 
 - [Confirmed device results and remaining playback decision](docs/research-checkpoint.md)
+
+## Nyandex source review
+
+- [Version-pinned source audit and Station architecture](docs/nyandex-source-audit.md)
