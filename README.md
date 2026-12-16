@@ -29,3 +29,7 @@ python -m unittest discover -s tests -v
 ## Station capability probe
 
 - [Read-only SSH diagnostic](docs/station-probe.md)
+
+## Native local MP3 test
+
+- [Build and test on Station](docs/station-player.md)

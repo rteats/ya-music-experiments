@@ -16,3 +16,6 @@ __pycache__/
 
 station-report*.txt
 music-report*.json
+
+station-player-report*.txt
+station-player-test/

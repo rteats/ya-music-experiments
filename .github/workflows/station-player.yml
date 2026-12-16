@@ -1,0 +1,54 @@
+name: Station native player
+on:
+  push:
+    paths:
+      - 'native/**'
+      - 'run-station-player.ps1'
+      - '.github/workflows/station-player.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lieff/minimp3
+          ref: eeac2cfdd459f29581132419f870c55cb76c1ddc
+          path: .deps/minimp3
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf gcc-aarch64-linux-gnu qemu-user ffmpeg
+      - name: Build static binaries
+        run: |
+          mkdir -p station-player-test
+          flags="-O2 -Wall -Wextra -static -D_FILE_OFFSET_BITS=64 -ffunction-sections -fdata-sections -Wl,--gc-sections -s"
+          arm-linux-gnueabihf-gcc $flags -I.deps/minimp3 native/player.c -o station-player-test/station-player-armhf -lm
+          aarch64-linux-gnu-gcc $flags -I.deps/minimp3 native/player.c -o station-player-test/station-player-aarch64 -lm
+          file station-player-test/station-player-*
+          cp .deps/minimp3/LICENSE station-player-test/minimp3-LICENSE.txt
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=2' -af 'volume=0.4' -ac 2 -c:a libmp3lame -b:a 128k station-player-test/test-tone.mp3
+      - name: Verify native decoding on both ARM ABIs
+        run: |
+          qemu-arm station-player-test/station-player-armhf --decode station-player-test/test-tone.mp3 > armhf.pcm
+          qemu-aarch64 station-player-test/station-player-aarch64 --decode station-player-test/test-tone.mp3 > aarch64.pcm
+          python - <<'PY'
+          import array
+          from pathlib import Path
+          for name in ('armhf', 'aarch64'):
+              b = Path(name + '.pcm').read_bytes()
+              samples = array.array('h', b)
+              assert len(samples) == 176400, (name, len(samples))
+              assert 100 < max(map(abs, samples)) < 5000
+              print(name, 'decoded 2 seconds of non-silent PCM')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: station-player-test
+          path: station-player-test/
+          if-no-files-found: error
