@@ -76,7 +76,8 @@ def show_code(code):
     print("Confirm access in your browser.", file=sys.stderr)
 
 
-def authenticate(client_class, auth):
+def authenticate(client_class, auth, progress=lambda phase: None):
+    progress("prepare")
     token = os.environ.get("YM_TOKEN")
     if auth == "token" and not token:
         token = getpass.getpass("Authorized token: ")
@@ -85,9 +86,19 @@ def authenticate(client_class, auth):
     if auth == "token" and not token:
         raise ValueError("Missing token")
     client = client_class(token) if token else client_class()
+    client.request.set_timeout(30)
     if not token:
-        client.device_auth(on_code=show_code, timeout=300)
-    return require(client.init())
+        progress("request_device_code")
+
+        def on_code(code):
+            progress("await_confirmation")
+            show_code(code)
+
+        client.device_auth(on_code=on_code, timeout=300)
+    progress("account_init")
+    result = require(client.init())
+    progress("complete")
+    return result
 
 
 def main():
@@ -99,7 +110,8 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("music-report.json"))
     args = parser.parse_args()
     report = {
-        "schema_version": 2,
+        "schema_version": 3,
+        "http_timeout_seconds": 30,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "python": platform.python_version(),
         "platform": platform.system(),
@@ -115,11 +127,18 @@ def main():
             return Client
 
         state = {}
+        auth_phase = "load_library"
+
+        def progress(phase):
+            nonlocal auth_phase
+            auth_phase = phase
+
         def connect():
-            state["client"] = authenticate(load(), args.auth)
+            state["client"] = authenticate(load(), args.auth, progress)
             return {}
 
         auth_result = check("auth", connect)
+        auth_result["phase"] = auth_phase
         report["results"].append(auth_result)
         if auth_result["status"] == "ok":
             report["results"].extend(run(state["client"], args.query, args.wave))

@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import inspect
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools.music_probe import authenticate, check, run
 
@@ -53,16 +53,22 @@ class MusicProbeTests(unittest.TestCase):
         class AuthClient:
             def __init__(self):
                 self.authorized = False
+                self.request = Mock()
 
             def device_auth(self, on_code, timeout):
+                self.request.set_timeout.assert_called_once_with(30)
+                on_code(SimpleNamespace(verification_url="https://example.invalid", user_code="temporary"))
                 self.authorized = True
 
             def init(self):
                 assert self.authorized
                 return self
 
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertTrue(authenticate(AuthClient, "device").authorized)
+        phases = []
+        with patch.dict(os.environ, {}, clear=True), patch("tools.music_probe.show_code"):
+            self.assertTrue(authenticate(AuthClient, "device", phases.append).authorized)
+        self.assertEqual(phases, ["prepare", "request_device_code",
+                                  "await_confirmation", "account_init", "complete"])
 
     def test_dependency_contract(self):
         from yandex_music import Client
