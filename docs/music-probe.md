@@ -1,33 +1,41 @@
 # Music capability probe
 
-A minimal diagnostic against the account's existing authorized API access.
-This uses the public third-party yandex-music library as a dependency, not code
-copied from Nyandex.
-
 ## Windows PowerShell
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-probe.txt
-.\.venv\Scripts\python.exe tools/music_probe.py --query "Linkin Park"
-.\.venv\Scripts\python.exe tools/music_probe.py --query "Linkin Park" --wave
+git clone https://github.com/rteats/ya-music-experiments.git
+cd ya-music-experiments
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run-probe.ps1
 ```
 
-Supply an already authorized token at the hidden prompt (or YM_TOKEN locally).
-Do not paste tokens into GitHub, CI logs, or chat. No account credentials are
-included in reports. `--wave` is opt-in because it creates a recommendation
-session and can update the last wave; no playback feedback is sent.
+If already cloned, run git pull first instead of cloning again.
 
-The JSON counts returned objects and records elapsed time and exception type.
-An empty successful response is not proof of available content; a recommendation
-session is not proof of audio entitlement. The probe does not download tracks,
-alter account rights, extract credentials, or change preferences.
-The tests use fake clients; they do not prove live service compatibility.
+The launcher installs the pinned dependency into a local virtual environment,
+runs unit tests, then starts the metadata probe with My Wave enabled.
+Open the displayed Yandex verification page yourself, enter the temporary
+device code, and approve access for the intended account. No password is entered
+into the script. The device code and token are not recorded in the JSON file.
+If device authorization is unavailable, an already authorized token can be
+supplied using the hidden prompt: run the Python script with --auth token.
+Do not send tokens, device codes, screenshots of login pages, or full URLs.
+
+## Send results
+
+Attach music-report.json from the repository directory to the project chat.
+If setup fails before the report exists, send the installation error after
+checking that it contains no credentials or private paths. Do not send APKs.
+
+## Scope
+
+Search, favorites and one My Wave session. Creating a wave session can update
+the last wave. No playback events, downloads, preference mutations or access
+control workarounds. The result contains counts, operation statuses, timing,
+exception type and numeric HTTP status if available, plus runtime versions.
+A nonempty metadata result is not proof of playback entitlement.
+Tests exercise fake clients and verify library method signatures without
+making live network requests.
 
 References:
-- https://ym.marshal.dev/client/
+- https://ym.marshal.dev/token/
 - https://ym.marshal.dev/radio/
-- https://ym.marshal.dev/yandex_music._client.search/
-
-Next: validate live authorized access, then test playback separately with a
-permitted source and verify audio focus on the Station.
+- https://ym.marshal.dev/yandex_music._client.likes/
