@@ -24,3 +24,21 @@ tools or unknown fields are valid results. A successful capability report
 is not a successful playback test; actual source decoding, audio arbitration
 and entitlement must be verified separately. Full music playback requires
 content that the account/source authorizes.
+
+## Stock media follow-up
+
+Schema 2 additionally checks the presence of the known vendor maind and q
+executables, counts matching GStreamer libraries, and checks whether TCP
+listeners for ports 1961 and 9875 exist in the device's procfs. This does
+not connect to these ports, read configurations, invoke vendor executables,
+or extract credentials. A listening port is only a capability hint;
+it does not imply support for arbitrary media or unauthenticated control.
+
+The D-Bus discovery found Bluetooth GATT, not a media/voice control interface
+on the inspected Quasar service. A possible alternative is account-authorized
+local media control using the stock player, subject to device/firmware and
+protocol support. No access-control bypass or TLS verification changes.
+
+Community research:
+- https://hackalice.me/internals/architecture/
+- https://github.com/volodarskij/yandex-station-local-streaming
