@@ -1,7 +1,10 @@
 from types import SimpleNamespace
+import inspect
+import os
 import unittest
+from unittest.mock import patch
 
-from tools.music_probe import check, run
+from tools.music_probe import authenticate, check, run
 
 
 class FakeClient:
@@ -34,6 +37,41 @@ class MusicProbeTests(unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertEqual(result["error_type"], "ValueError")
         self.assertNotIn("private token", str(result))
+
+    def test_empty_wave_is_not_success(self):
+        client = FakeClient()
+        client.rotor_session_new = lambda *a, **k: SimpleNamespace(
+            radio_session_id=None, sequence=[])
+        self.assertEqual(run(client, "sample", wave=True)[-1]["status"], "empty")
+
+    def test_none_response_is_error(self):
+        client = FakeClient()
+        client.users_likes_tracks = lambda: None
+        self.assertEqual(run(client, "sample")[1]["status"], "error")
+
+    def test_device_auth_initializes_after_consent(self):
+        class AuthClient:
+            def __init__(self):
+                self.authorized = False
+
+            def device_auth(self, on_code, timeout):
+                self.authorized = True
+
+            def init(self):
+                assert self.authorized
+                return self
+
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertTrue(authenticate(AuthClient, "device").authorized)
+
+    def test_dependency_contract(self):
+        from yandex_music import Client
+        inspect.signature(Client.search).bind(None, "test", type_="track")
+        inspect.signature(Client.users_likes_tracks).bind(None)
+        inspect.signature(Client.rotor_session_new).bind(
+            None, ["user:onyourwave"], include_tracks_in_response=True)
+        inspect.signature(Client.device_auth).bind(
+            None, on_code=lambda code: None, timeout=300)
 
 
 if __name__ == "__main__":
