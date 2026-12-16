@@ -37,6 +37,21 @@ def require(value):
     return value
 
 
+def account_metadata(client):
+    status = require(client.account_status())
+    account = require(status.account)
+    plus = getattr(status, "plus", None)
+    # Only boolean indicators; never export the account identity.
+    return {"service_available": getattr(account, "service_available", None),
+            "has_plus": getattr(plus, "has_plus", None)}
+
+
+def playlists_metadata(client):
+    result = require(client.users_playlists_list())
+    count = len(result)
+    return {"status": "ok" if count else "empty", "returned_playlists": count}
+
+
 def search_metadata(client, query):
     result = require(client.search(query, type_="track"))
     tracks = getattr(result, "tracks", None)
@@ -56,14 +71,19 @@ def wave_metadata(client):
     session = require(client.rotor_session_new(["user:onyourwave"],
                                                include_tracks_in_response=True))
     created = bool(session.radio_session_id)
-    count = len(session.sequence or [])
-    return {"status": "ok" if created and count else "empty",
-            "session_created": created, "returned_items": count}
+    sequence = session.sequence or []
+    count = len(sequence)
+    tracks = sum(getattr(item, "track", None) is not None for item in sequence)
+    return {"status": "ok" if created and tracks else "empty",
+            "session_created": created, "returned_items": count,
+            "returned_tracks": tracks}
 
 
 def run(client, query, wave=False):
-    results = [check("search", lambda: search_metadata(client, query)),
-               check("favorites", lambda: favorites_metadata(client))]
+    results = [check("account", lambda: account_metadata(client)),
+               check("search", lambda: search_metadata(client, query)),
+               check("favorites", lambda: favorites_metadata(client)),
+               check("playlists", lambda: playlists_metadata(client))]
     if wave:
         results.append(check("wave_metadata", lambda: wave_metadata(client)))
     return results
@@ -110,7 +130,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("music-report.json"))
     args = parser.parse_args()
     report = {
-        "schema_version": 3,
+        "schema_version": 4,
         "http_timeout_seconds": 30,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "python": platform.python_version(),
@@ -143,7 +163,7 @@ def main():
         if auth_result["status"] == "ok":
             report["results"].extend(run(state["client"], args.query, args.wave))
         else:
-            for name in ["search", "favorites"] + (["wave_metadata"] if args.wave else []):
+            for name in ["account", "search", "favorites", "playlists"] + (["wave_metadata"] if args.wave else []):
                 report["results"].append({"operation": name, "status": "skipped"})
     except KeyboardInterrupt:
         report["results"].append({"operation": "user_cancel", "status": "cancelled"})
