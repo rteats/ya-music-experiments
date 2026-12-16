@@ -1,0 +1,14 @@
+*.apk
+*.apkm
+*.aab
+*.dex
+*.har
+*.pcap
+*.pcapng
+*.log
+.env
+.env.*
+inventory.json
+__pycache__/
+*.pyc
+.venv/
