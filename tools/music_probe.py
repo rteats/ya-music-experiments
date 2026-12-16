@@ -1,12 +1,16 @@
-"""Report account-authorized music capabilities; never print credentials."""
+"""Check account-authorized metadata operations without exposing credentials."""
 import argparse
+from datetime import datetime, timezone
 import getpass
+import importlib.metadata
 import json
 import logging
 import os
+from pathlib import Path
+import platform
+import sys
 import time
 
-# Third-party HTTP debug output may contain credentials.
 logging.disable(logging.CRITICAL)
 
 
@@ -16,9 +20,13 @@ def check(name, operation):
         details = operation()
         result = {"operation": name, "status": "ok", **details}
     except Exception as exc:
-        # Exception messages may contain URL parameters or response bodies.
+        # Never serialize raw exceptions, response bodies, headers or URLs.
         result = {"operation": name, "status": "error",
                   "error_type": type(exc).__name__}
+        response = getattr(exc, "response", None)
+        code = getattr(response, "status_code", None)
+        if isinstance(code, int) and 100 <= code <= 599:
+            result["http_status"] = code
     result["elapsed_ms"] = round((time.monotonic() - start) * 1000)
     return result
 
@@ -32,21 +40,25 @@ def require(value):
 def search_metadata(client, query):
     result = require(client.search(query, type_="track"))
     tracks = getattr(result, "tracks", None)
-    return {"returned_tracks": len(getattr(tracks, "results", None) or [])}
+    if tracks is None:
+        return {"status": "empty", "returned_tracks": 0}
+    count = len(tracks.results or [])
+    return {"status": "ok" if count else "empty", "returned_tracks": count}
 
 
 def favorites_metadata(client):
     result = require(client.users_likes_tracks())
-    return {"returned_tracks": len(getattr(result, "tracks", None) or [])}
+    count = len(require(result.tracks))
+    return {"status": "ok" if count else "empty", "returned_tracks": count}
 
 
 def wave_metadata(client):
-    # Creating a session may update the last wave on the account.
-    # No playback events or preference changes are submitted.
     session = require(client.rotor_session_new(["user:onyourwave"],
                                                include_tracks_in_response=True))
-    return {"session_created": bool(getattr(session, "radio_session_id", None)),
-            "returned_items": len(getattr(session, "sequence", None) or [])}
+    created = bool(session.radio_session_id)
+    count = len(session.sequence or [])
+    return {"status": "ok" if created and count else "empty",
+            "session_created": created, "returned_items": count}
 
 
 def run(client, query, wave=False):
@@ -57,26 +69,70 @@ def run(client, query, wave=False):
     return results
 
 
+def show_code(code):
+    # Display only in the local terminal, never include in the report.
+    print("Open the Yandex verification page:", code.verification_url, file=sys.stderr)
+    print("Enter this temporary code:", code.user_code, file=sys.stderr)
+    print("Confirm access in your browser.", file=sys.stderr)
+
+
+def authenticate(client_class, auth):
+    token = os.environ.get("YM_TOKEN")
+    if auth == "token" and not token:
+        token = getpass.getpass("Authorized token: ")
+    if token and not token.strip():
+        raise ValueError("Empty token")
+    if auth == "token" and not token:
+        raise ValueError("Missing token")
+    client = client_class(token) if token else client_class()
+    if not token:
+        client.device_auth(on_code=show_code, timeout=300)
+    return require(client.init())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--query", default="instrumental")
     parser.add_argument("--wave", action="store_true",
                         help="Create a wave session; may update last wave")
+    parser.add_argument("--auth", choices=["device", "token"], default="device")
+    parser.add_argument("--output", type=Path, default=Path("music-report.json"))
     args = parser.parse_args()
-    from yandex_music import Client
-
-    token = os.environ.get("YM_TOKEN") or getpass.getpass("Authorized token: ")
-    if not token.strip():
-        parser.error("An authorized token is required")
+    report = {
+        "schema_version": 2,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "python": platform.python_version(),
+        "platform": platform.system(),
+        "library_version": None,
+        "wave_requested": args.wave,
+        "results": [],
+        "playback_verified": False,
+    }
     try:
-        client = Client(token).init()
-    except Exception as exc:
-        print(json.dumps({"operation": "init", "status": "error",
-                          "error_type": type(exc).__name__}))
-        return 2
-    results = run(client, args.query, args.wave)
-    print(json.dumps(results, indent=2))
-    return int(any(r["status"] != "ok" for r in results))
+        def load():
+            from yandex_music import Client
+            report["library_version"] = importlib.metadata.version("yandex-music")
+            return Client
+
+        state = {}
+        def connect():
+            state["client"] = authenticate(load(), args.auth)
+            return {}
+
+        auth_result = check("auth", connect)
+        report["results"].append(auth_result)
+        if auth_result["status"] == "ok":
+            report["results"].extend(run(state["client"], args.query, args.wave))
+        else:
+            for name in ["search", "favorites"] + (["wave_metadata"] if args.wave else []):
+                report["results"].append({"operation": name, "status": "skipped"})
+    except KeyboardInterrupt:
+        report["results"].append({"operation": "user_cancel", "status": "cancelled"})
+    data = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    args.output.write_text(data, encoding="utf-8")
+    print(data, end="")
+    print("Report saved:", args.output, file=sys.stderr)
+    return int(any(r["status"] not in ("ok", "empty") for r in report["results"]))
 
 
 if __name__ == "__main__":
