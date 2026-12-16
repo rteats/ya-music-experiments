@@ -33,3 +33,7 @@ python -m unittest discover -s tests -v
 ## Native local MP3 test
 
 - [Build and test on Station](docs/station-player.md)
+
+## Voice coexistence / Quasar introspection
+
+- [Read-only D-Bus diagnostic](docs/quasar-probe.md)

@@ -21,3 +21,5 @@ station-player-report*.txt
 station-player-test/
 
 station-voice-report*.txt
+
+quasar-report*.json
