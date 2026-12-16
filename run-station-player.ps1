@@ -30,9 +30,11 @@ try {
     Invoke-Adb push $binary "$remote/player"
     Invoke-Adb push $tone "$remote/tone.mp3"
     Invoke-Adb shell "chmod 700 $remote/player"
-    & adb.exe -s $serial shell "$remote/player $remote/tone.mp3 2>&1" | Tee-Object -FilePath $report -Append
+    $lines = @(& adb.exe -s $serial shell "$remote/player $remote/tone.mp3 2>&1")
     $code = $LASTEXITCODE
-    "exit_code=$code" | Tee-Object -FilePath $report -Append
+    $lines | ForEach-Object { Write-Host $_ }
+    Write-Host "exit_code=$code"
+    (@("abi=$Abi") + $lines + @("exit_code=$code")) | Set-Content -Path $report -Encoding UTF8
     if ($code -ne 0) { throw "Playback test failed (exit $code)" }
     Write-Host 'Attach station-player-report.txt and say whether you heard the short tone.'
 } finally {
