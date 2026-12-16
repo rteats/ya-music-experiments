@@ -37,3 +37,7 @@ python -m unittest discover -s tests -v
 ## Voice coexistence / Quasar introspection
 
 - [Read-only D-Bus diagnostic](docs/quasar-probe.md)
+
+## Current research checkpoint
+
+- [Confirmed device results and remaining playback decision](docs/research-checkpoint.md)
